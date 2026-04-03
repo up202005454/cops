@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cops vs Addicts</title>
+<style>
+body {
+  font-family: Arial;
+  color: #e2e8f0;
+  text-align: center;
+  padding: 20px;
+  background: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.85)), url('seizure.webp');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  min-height: 100vh;
+}
+.container { max-width: 520px; margin: auto; }
+input { padding: 10px; margin: 6px; width: 80%; border-radius: 8px; border: none; }
+button { padding: 12px 20px; font-size: 16px; margin-top: 15px; border: none; border-radius: 12px; background: #22c55e; color: white; }
+button.secondary { background: #3b82f6; }
+.card { background: rgba(30,41,59,0.9); padding: 22px; border-radius: 18px; box-shadow: 0 0 15px rgba(0,0,0,0.8); }
+.hidden { display: none; }
+.title { font-size: 22px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🚔 Cops vs Addicts 💊</h1>
+
+<div id="setup" class="card">
+<h3>Add Players</h3>
+<input id="playerName" placeholder="Enter name">
+<button onclick="addPlayer()">Add</button>
+<ul id="playerList"></ul>
+<button class="secondary" onclick="startGame()">Start Game</button>
+</div>
+
+<div id="screen" class="card hidden">
+<div id="message" class="title"></div>
+<button onclick="nextStep()">Continue</button>
+</div>
+
+<div id="voteScreen" class="card hidden">
+<h3 id="voteTitle"></h3>
+<div id="voteOptions"></div>
+<button onclick="submitVote()">Confirm Vote</button>
+</div>
+
+<div id="result" class="card hidden">
+<h2 id="resultText"></h2>
+<p id="details"></p>
+<button onclick="restartGame()">Play Again</button>
+</div>
+</div>
+
+<script>
+let players = [];
+let roles = [];
+let infos = [];
+let current = 0;
+let phase = 'role_transition';
+let fakeIndex = -1;
+let votes = {};
+let voteTurn = 0;
+let addictsCount = 0;
+
+function shuffle(arr) { return arr.sort(() => Math.random() - 0.5); }
+
+function addPlayer() {
+  const name = document.getElementById('playerName').value.trim();
+  if (!name) return;
+  players.push(name);
+  document.getElementById('playerList').innerHTML += `<li>${name}</li>`;
+  document.getElementById('playerName').value = '';
+}
+
+function startGame() {
+  const n = players.length;
+  if (n < 5 || n > 10) return alert('5-10 players');
+
+  addictsCount = (n <= 6) ? 2 : (n <= 8 ? 2 : 3);
+  let cops = n - addictsCount;
+
+  roles = shuffle(Array(addictsCount).fill('addict').concat(Array(cops).fill('cop')));
+
+  // ensure ONLY ONE fake
+  fakeIndex = Math.floor(Math.random() * n);
+
+  infos = players.map((_, i) => generateInfo(i));
+
+  current = 0;
+  phase = 'role_transition';
+
+  document.getElementById('setup').classList.add('hidden');
+  document.getElementById('screen').classList.remove('hidden');
+
+  showTransition();
+}
+
+function showTransition() {
+  document.getElementById('message').innerHTML = `Pass the phone to <b>${players[current]}</b>`;
+}
+
+function showRole() {
+  let msg = `${players[current]}, your role:<br><b>${roles[current]}</b>`;
+
+  if (roles[current] === 'addict') {
+    let others = players.filter((_, i) => roles[i] === 'addict' && i !== current);
+    msg += `<br>Other addicts:<br>${others.join(', ')}`;
+  }
+
+  document.getElementById('message').innerHTML = msg;
+}
+
+function showInfo() {
+  document.getElementById('message').innerHTML = infos[current];
+}
+
+function generateInfo(index) {
+  let i, j;
+  do {
+    i = Math.floor(Math.random()*players.length);
+    j = Math.floor(Math.random()*players.length);
+  } while (i === j);
+
+  let type = Math.floor(Math.random()*3);
+  let text = '';
+
+  if (type === 0) {
+    let same = roles[i] === roles[j];
+    text = same
+      ? `${players[i]} and ${players[j]} are on the same team`
+      : `${players[i]} and ${players[j]} are NOT on the same team`;
+  } else if (type === 1) {
+    let diff = roles[i] !== roles[j];
+    text = diff
+      ? `Between ${players[i]} and ${players[j]}, one is cop and one is addict`
+      : `${players[i]} and ${players[j]} are on the same team`;
+  } else {
+    let target = Math.random() < 0.5 ? i : j;
+    text = roles[target] === 'cop'
+      ? `${players[target]} is a cop`
+      : `${players[target]} is NOT a cop`;
+  }
+
+  // apply ONE fake only
+  if (index === fakeIndex) {
+    text = makeFalse(text, i, j);
+  }
+
+  return text;
+}
+
+function makeFalse(text, i, j) {
+  if (text.includes('NOT on the same team')) return `${players[i]} and ${players[j]} are on the same team`;
+  if (text.includes('are on the same team')) return `${players[i]} and ${players[j]} are NOT on the same team`;
+  if (text.includes('one is cop')) return `${players[i]} and ${players[j]} are on the same team`;
+  if (text.includes('is NOT a cop')) return `${players[i]} is a cop`;
+  if (text.includes('is a cop')) return `${players[i]} is NOT a cop`;
+  return text;
+}
+
+function nextStep() {
+  if (phase === 'role_transition') {
+    showRole();
+    phase = 'role_show';
+  }
+  else if (phase === 'role_show') {
+    current++;
+    if (current < players.length) {
+      phase = 'role_transition';
+      showTransition();
+    } else {
+      current = 0;
+      phase = 'info_transition';
+      showTransition();
+    }
+  }
+  else if (phase === 'info_transition') {
+    showInfo();
+    phase = 'info_show';
+  }
+  else if (phase === 'info_show') {
+    current++;
+    if (current < players.length) {
+      phase = 'info_transition';
+      showTransition();
+    } else {
+      startVoting();
+    }
+  }
+}
+
+function startVoting() {
+  document.getElementById('screen').classList.add('hidden');
+  document.getElementById('voteScreen').classList.remove('hidden');
+  voteTurn = 0;
+  votes = {};
+  nextVoteTurn();
+}
+
+function nextVoteTurn() {
+  if (voteTurn >= players.length) {
+    endGame();
+    return;
+  }
+
+  document.getElementById('voteTitle').innerHTML = `Pass to <b>${players[voteTurn]}</b> (vote exactly ${addictsCount})`;
+
+  let html = '';
+  players.forEach((p, i) => {
+    html += `<label><input type='checkbox' value='${i}'> ${p}</label><br>`;
+  });
+
+  document.getElementById('voteOptions').innerHTML = html;
+}
+
+function submitVote() {
+  let checkboxes = document.querySelectorAll('#voteOptions input:checked');
+
+  if (checkboxes.length !== addictsCount) {
+    alert(`You must select exactly ${addictsCount}`);
+    return;
+  }
+
+  checkboxes.forEach(cb => {
+    let i = cb.value;
+    votes[i] = (votes[i] || 0) + 1;
+  });
+
+  voteTurn++;
+  nextVoteTurn();
+}
+
+function endGame() {
+  document.getElementById('voteScreen').classList.add('hidden');
+  document.getElementById('result').classList.remove('hidden');
+
+  let sorted = Object.entries(votes).sort((a,b)=>b[1]-a[1]);
+  let top = sorted.slice(0, addictsCount).map(v=>parseInt(v[0]));
+
+  let addicts = roles.map((r,i)=> r==='addict'?i:null).filter(x=>x!==null);
+
+  let copsWin = addicts.every(a => top.includes(a));
+
+  document.getElementById('resultText').innerText = copsWin ? 'COPS WIN 🚔' : 'ADDICTS WIN 💊';
+  document.getElementById('details').innerText = 'Eliminated: ' + top.map(i=>players[i]).join(', ');
+}
+
+function restartGame() {
+  document.getElementById('result').classList.add('hidden');
+  document.getElementById('screen').classList.remove('hidden');
+  startGame();
+}
+</script>
+</body>
+</html>
